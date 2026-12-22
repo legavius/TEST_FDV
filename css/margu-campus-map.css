@@ -34,7 +34,7 @@ button {
 }
 
 .wrap {
-  width: min(1500px,100%);
+  width: min(1460px,100%);
   margin: auto;
   padding-inline: clamp(16px,4vw,60px);
 }
