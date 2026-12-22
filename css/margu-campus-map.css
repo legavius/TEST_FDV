@@ -742,3 +742,5 @@ label {
 @media(max-width:600px){.map-legend{flex-wrap:wrap;gap:6px}}
 
 .map-note{margin-top:16px;padding:12px 16px;border-top:1px solid #c9d6e5;color:#46546a}.map-note p{margin:0}
+
+@media(max-width:600px){.map-note{padding:8px;font-size:13px}}
