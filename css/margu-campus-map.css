@@ -730,3 +730,9 @@ label {
     right: 9px;
   }
 }
+
+.map-guide{background:#eef6ff;padding:16px;border-radius:12px;margin:12px 0}.map-guide h2{margin:0 0 6px;font-size:18px}.map-guide p{margin:0}
+
+.map-guide:hover{background:#e2efff}
+
+@media(max-width:600px){.map-guide{padding:10px}.map-guide h2{font-size:16px}}
