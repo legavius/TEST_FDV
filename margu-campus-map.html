@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Карта МарГУ · Йошкар-Ола</title>
+<link rel="stylesheet" href="margu-campus-map.css">
+</head>
+<body>
+<header><div class="wrap header-row">
+  <div class="brand">
+    <img class="brand-logo" id="brand-logo" src="https://marsu.ru/university/information/files/%D0%9B%D0%BE%D0%B3%D0%BE%20MarSU.png" width="52" height="52" alt="" referrerpolicy="no-referrer">
+    <span>МарГУ</span>
+  </div>
+</div></header>
+<main class="wrap">
+  <div class="intro"><h1>Карта МарГУ</h1><p>Йошкар-Ола</p></div>
+  <div class="layout">
+    <aside class="directory" aria-label="Объекты университета">
+      <div class="search-panel">
+        <label for="query">Поиск по названию или адресу</label>
+        <div class="search-field">
+          <input id="query" type="search" placeholder="Например, корпус П или Кремлёвская" autocomplete="off">
+          <button type="button" class="clear" id="clear" aria-label="Очистить поиск" hidden>×</button>
+        </div>
+        <div class="filters" role="group" aria-label="Тип объекта">
+          <button class="filter" data-filter="all" aria-pressed="true">Все</button>
+          <button class="filter" data-filter="academic" aria-pressed="false">Корпуса</button>
+          <button class="filter" data-filter="dorm" aria-pressed="false">Общежития</button>
+        </div>
+      </div>
+      <p class="results-count" id="count" aria-live="polite"></p>
+      <ul class="results" id="results">
+        <li class="empty" id="empty-results" hidden>Объекты не найдены. Проверьте запрос или выберите «Все».</li>
+      </ul>
+      <template id="result-template">
+        <li>
+          <button type="button" class="result" aria-current="false">
+            <span class="badge" aria-hidden="true"></span>
+            <span>
+              <strong></strong>
+              <small></small>
+            </span>
+          </button>
+        </li>
+      </template>
+    </aside>
+    <section class="map" aria-label="Карта расположения объектов">
+      <div class="surface" id="surface" tabindex="0" role="group" aria-label="Карта объектов. Стрелки перемещают карту, плюс и минус меняют масштаб.">
+        <div class="grid" id="grid" aria-hidden="true"></div>
+        <div class="street-layer" id="streets" aria-hidden="true"></div>
+        <div class="pin-layer" id="pins"></div>
+      </div>
+      <div class="map-label"><strong>Йошкар-Ола</strong><span id="map-mode" aria-live="polite">Загружаем карту улиц…</span></div>
+      <div class="map-controls" role="group" aria-label="Управление картой">
+        <button id="zoom-in" type="button" aria-label="Приблизить" title="Приблизить">+</button>
+        <button id="zoom-out" type="button" aria-label="Отдалить" title="Отдалить">−</button>
+        <button id="fit" type="button" aria-label="Показать все найденные объекты" title="Показать все найденные объекты">◎</button>
+      </div>
+      <section id="detail" class="detail" aria-label="Карточка объекта" hidden>
+        <button type="button" class="close-detail" id="close-detail" aria-label="Закрыть карточку">×</button>
+        <h2 id="detail-title" tabindex="-1"></h2>
+        <p id="detail-address"></p>
+        <div class="detail-actions">
+          <button type="button" class="scheme-button" id="show-scheme" hidden>Схема</button>
+          <details class="route-menu" id="route-menu">
+            <summary class="route-button" id="route-button">Маршрут</summary>
+            <div class="route-options">
+              <a id="navigator-route">В Яндекс Навигаторе</a>
+              <a id="web-route" target="_blank" rel="noopener">Маршрут в браузере</a>
+            </div>
+          </details>
+        </div>
+      </section>
+      <div class="map-footer">
+        <span class="scale" id="scale"></span>
+        <span class="attribution">
+          <a id="external-map" href="https://www.openstreetmap.org/#map=15/56.6388/47.8824" target="_blank" rel="noopener">Открыть карту города</a>
+          <span id="map-credits" hidden> · OpenFreeMap · © OpenMapTiles · © OpenStreetMap (ODbL)</span>
+        </span>
+      </div>
+    </section>
+  </div>
+</main>
+<dialog class="scheme-dialog" id="scheme-dialog" aria-labelledby="scheme-title">
+  <form method="dialog">
+    <button type="submit" class="close-detail" aria-label="Закрыть схему" autofocus>×</button>
+  </form>
+  <h2 id="scheme-title"></h2>
+  <p id="scheme-address"></p>
+  <p class="floor-note">План вымешленный</p>
+  <div class="floor-switcher" role="group" aria-label="Выбор этажа">
+    <button type="button" class="floor-button" data-floor="1" aria-pressed="true" aria-controls="floor-plan">1 этаж</button>
+    <button type="button" class="floor-button" data-floor="2" aria-pressed="false" aria-controls="floor-plan">2 этаж</button>
+    <button type="button" class="floor-button" data-floor="3" aria-pressed="false" aria-controls="floor-plan">3 этаж</button>
+    <button type="button" class="floor-button" data-floor="4" aria-pressed="false" aria-controls="floor-plan">4 этаж</button>
+  </div>
+  <div class="floor-plan" id="floor-plan" aria-label="Условный план 1-го этажа" role="group">
+    <span class="floor-corridor">Коридор</span>
+    <span class="floor-hall">Холл</span>
+    <div id="floor-rooms"></div>
+  </div>
+</dialog>
+<script>
+'use strict';
+const places = [
+  {id:'a', mark:'А', name:'Корпус А', address:'пл. Ленина, 1', lat:56.631413, lon:47.889412},
+  {id:'b', mark:'Б', name:'Корпус Б', address:'ул. Осипенко, 60', lat:56.643026, lon:47.878507},
+  {id:'v', mark:'В', name:'Корпус В', address:'ул. Красноармейская, 71', lat:56.643683, lon:47.877842},
+  {id:'g', mark:'Г', name:'Корпус Г', address:'ул. Пушкина, 30', lat:56.634352, lon:47.887921},
+  {id:'d', mark:'Д', name:'Корпус Д', address:'ул. Осипенко, 62', lat:56.642604, lon:47.876989},
+  {id:'e', mark:'Е', name:'Корпус Е', address:'ул. Машиностроителей, 15', lat:56.643277, lon:47.874231},
+  {id:'p', mark:'П', name:'Корпус П', address:'ул. Кремлёвская, 44', lat:56.642, lon:47.8805},
+  {id:'ulk', mark:'УЛК', name:'Учебно-лабораторный корпус (УЛК)', address:'ул. Кремлёвская, 44', lat:56.642818, lon:47.879477},
+  {id:'h5', mark:'№5', name:'Общежитие № 5', address:'ул. Красноармейская, 65', lat:56.642634, lon:47.883088, kind:'dorm'},
+  {id:'h9', mark:'№9', name:'Общежитие № 9', address:'ул. Красноармейская, 71/1', lat:56.644287, lon:47.875228, kind:'dorm'}
+].map(place => ({kind:'academic', ...place}));
+
+// Столовая, деканат, кафедра. Для каждого помещения указаны этаж и клетка схемы.
+const facilityNames = ['Столовая', 'Деканат', 'Кафедра'];
+const buildingFacilities = {
+  a: [[1, 'f'], [2, 'c'], [4, 'd']],
+  b: [[2, 'i'], [3, 'a'], [1, 'e']],
+  v: [[1, 'c'], [4, 'g'], [3, 'h']],
+  g: [[2, 'g'], [1, 'd'], [4, 'i']],
+  d: [[1, 'i'], [3, 'f'], [2, 'a']],
+  e: [[2, 'd'], [4, 'e'], [2, 'c']],
+  p: [[1, 'a'], [2, 'h'], [3, 'g']],
+  ulk: [[2, 'f'], [1, 'i'], [4, 'a']]
+};
+const roomAreas = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
+
+const byId = id => document.getElementById(id);
+const query = byId('query');
+const results = byId('results');
+const emptyResults = byId('empty-results');
+const resultTemplate = byId('result-template');
+const panel = byId('detail');
+const detailTitle = byId('detail-title');
+const routeMenu = byId('route-menu');
+const schemeDialog = byId('scheme-dialog');
+const floorButtons = schemeDialog.querySelectorAll('.floor-button');
+const surface = byId('surface');
+const grid = byId('grid');
+const pins = byId('pins');
+const streets = byId('streets');
+// Переводим широту и долготу в координаты на карте.
+function coordinate(lat, lon) {
+  const radians = lat * Math.PI / 180;
+  return [(lon + 180) / 360, (1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2];
+}
+const city = coordinate(56.6388, 47.8824);
+const state = {filter:'all', selected:null, visible:places, center:city, zoom:15, fit:true};
+const aliases = new Map(Object.entries({
+  a:'а',b:'б',v:'в',g:'г',d:'д',e:'е',p:'п',
+  корпуса:'корпус',корпусе:'корпус',корп:'корпус',ул:'улица',пл:'площадь'
+}));
+let streetMap;
+let streetsReady = false;
+let schemePlace;
+let returnFocus;
+let drag;
+
+function tokensFor(value) {
+  const cleanText = value.toLocaleLowerCase('ru')
+    .replaceAll('ё', 'е')
+    .replace(/[^а-яa-z0-9/]+/g, ' ')
+    .trim();
+  if (!cleanText) return [];
+  return cleanText.split(' ').map(word => aliases.get(word) || word);
+}
+
+function matchTerms(terms, text) {
+  const words = tokensFor(text);
+  return terms.every(term => {
+    if (/^\d/.test(term) || term.length === 1) return words.includes(term);
+    return words.some(word => word.startsWith(term));
+  });
+}
+
+// Создаём список один раз. При поиске скрываем неподходящие строки.
+function createDirectory() {
+  for (const place of places) {
+    const item = resultTemplate.content.firstElementChild.cloneNode(true);
+    const button = item.querySelector('button');
+    button.dataset.kind = place.kind;
+    button.dataset.id = place.id;
+    item.querySelector('.badge').textContent = place.mark;
+    item.querySelector('strong').textContent = place.name;
+    item.querySelector('small').textContent = place.address;
+    button.addEventListener('click', () => selectPlace(place, button));
+    results.append(item);
+  }
+}
+
+function filterDirectory() {
+  const terms = tokensFor(query.value);
+  byId('clear').hidden = !query.value;
+  state.visible = places.filter(place => {
+    const correctType = state.filter === 'all' || state.filter === place.kind;
+    return correctType && matchTerms(terms, place.name + ' ' + place.address);
+  });
+  if (state.selected && !state.visible.includes(state.selected)) state.selected = null;
+  const visibleIds = state.visible.map(place => place.id);
+  for (const button of results.querySelectorAll('.result')) {
+    button.parentElement.hidden = !visibleIds.includes(button.dataset.id);
+  }
+  emptyResults.hidden = state.visible.length > 0;
+  byId('count').textContent = 'Найдено объектов: ' + state.visible.length;
+  updateSelectedRows();
+}
+
+function renderDetail() {
+  const place = state.selected;
+  routeMenu.open = false;
+  panel.hidden = !place;
+  if (!place) return;
+
+  detailTitle.textContent = place.name;
+  byId('detail-address').textContent = place.address;
+  byId('show-scheme').hidden = place.kind === 'dorm';
+  byId('navigator-route').href = `yandexnavi://build_route_on_map?lat_to=${place.lat}&lon_to=${place.lon}`;
+  byId('web-route').href = `https://yandex.ru/maps/?rtext=~${place.lat},${place.lon}&rtt=auto`;
+}
+
+function showScheme() {
+  const place = state.selected;
+  if (!place || place.kind === 'dorm') return;
+  routeMenu.open = false;
+  schemePlace = place;
+
+  byId('scheme-title').textContent = 'Планы этажей · ' + schemePlace.name;
+  byId('scheme-address').textContent = schemePlace.address + ', Йошкар-Ола';
+  selectFloor(1);
+  schemeDialog.showModal();
+}
+
+function selectFloor(floor) {
+  for (const button of floorButtons) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.floor) === floor));
+  }
+  byId('floor-plan').setAttribute('aria-label', `Условный план ${floor}-го этажа`);
+  renderFloorPlan(schemePlace, floor);
+}
+
+function renderFloorPlan(place, floor) {
+  const specialRooms = {b: 'Лестница'};
+  if (floor === 1) specialRooms.h = 'Вход';
+  buildingFacilities[place.id].forEach(([facilityFloor, area], index) => {
+    if (facilityFloor === floor) specialRooms[area] = facilityNames[index];
+  });
+
+  const rooms = byId('floor-rooms');
+  rooms.replaceChildren();
+  let roomNumber = floor * 100 + 1;
+  for (const area of roomAreas) {
+    const room = document.createElement('span');
+    room.className = 'floor-room';
+    room.dataset.area = area;
+    room.style.gridArea = area;
+    if (specialRooms[area]) {
+      room.classList.add('floor-feature');
+      room.textContent = specialRooms[area];
+    } else {
+      room.textContent = 'Кабинет ' + roomNumber++;
+    }
+    rooms.append(room);
+  }
+}
+
+function updateSelectedRows() {
+  for (const button of results.querySelectorAll('button[data-id]')) {
+    button.setAttribute('aria-current', String(button.dataset.id === state.selected?.id));
+  }
+}
+function selectPlace(place, trigger) {
+  returnFocus = trigger;
+  state.selected = place;
+  state.fit = false;
+  state.zoom = Math.max(state.zoom, 17);
+  const [x,y] = coordinate(place.lat,place.lon);
+  state.center = [x, y + Math.min(surface.clientHeight * .11, 48) / worldSize()];
+  renderDetail();
+  updateSelectedRows();
+  renderMap();
+  if (matchMedia('(max-width: 730px)').matches && !surface.contains(trigger)) {
+    surface.parentElement.scrollIntoView({block:'nearest'});
+  }
+  detailTitle.focus({preventScroll:true});
+}
+function closeDetail(restoreFocus) {
+  if (!state.selected) return;
+  const previous = state.selected;
+  state.selected = null;
+  renderDetail();
+  updateSelectedRows();
+  renderMap();
+  if (restoreFocus) {
+    const target = returnFocus?.isConnected ? returnFocus : results.querySelector(`[data-id="${previous.id}"]`) || surface;
+    target.focus({preventScroll:true});
+  }
+}
+function worldSize() { return 256 * 2 ** state.zoom; }
+function fitPlaces(placesToFit = state.visible) {
+  state.fit = true;
+  if (!placesToFit.length) { state.center = city; state.zoom = 15; return; }
+  const points = placesToFit.map(place => coordinate(place.lat, place.lon));
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([,y]) => y);
+  const [left,right,top,bottom] = [Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)];
+  state.center = [(left+right)/2,(top+bottom)/2];
+  const size = Math.min(Math.max(100, surface.clientWidth-112)/(right-left),
+    Math.max(100, surface.clientHeight-135)/(bottom-top));
+  state.zoom = Math.max(12, Math.min(points.length === 1 ? 17 : 18, Math.floor(Math.log2(size/256))));
+}
+function zoom(delta, x=surface.clientWidth/2, y=surface.clientHeight/2) {
+  const current = worldSize();
+  const nextZoom = Math.max(12, Math.min(19, state.zoom+delta));
+  if (nextZoom === state.zoom) return;
+  state.fit = false;
+  state.zoom = nextZoom;
+  const change = 1/current - 1/worldSize();
+  state.center = [state.center[0] + (x-surface.clientWidth/2)*change,
+    state.center[1] + (y-surface.clientHeight/2)*change];
+  renderMap();
+}
+function streetCamera() {
+  const [x,y] = state.center;
+  const lon = x*360-180;
+  const lat = Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI;
+  // MapLibre uses a 512 px world at zoom zero. The markers use 256 px.
+  return {center:[lon,lat], zoom:state.zoom-1};
+}
+function loadStreetMap() {
+  const showFallback = () => {
+    if (!streetsReady) byId('map-mode').textContent = 'Карта улиц недоступна · показана схема';
+  };
+  const timeout = setTimeout(showFallback,10000);
+  const script = document.createElement('script');
+  script.src = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.1/dist/maplibre-gl.js';
+  script.addEventListener('error', () => { clearTimeout(timeout); showFallback(); });
+  script.addEventListener('load', () => {
+    try {
+      streetMap = new maplibregl.Map({
+        container:streets, style:'https://tiles.openfreemap.org/styles/liberty',
+        ...streetCamera(), attributionControl:false, interactive:false, renderWorldCopies:false, fadeDuration:0
+      });
+      streetMap.getCanvas().setAttribute('tabindex','-1');
+      streetMap.on('error', showFallback);
+      streetMap.on('idle', () => {
+        if (streetsReady || !streetMap.isStyleLoaded() || !streetMap.areTilesLoaded()) return;
+        if (!streetMap.queryRenderedFeatures().length) { showFallback(); return; }
+        streetsReady = true;
+        clearTimeout(timeout);
+        streets.classList.add('ready');
+        byId('map-mode').textContent = 'Карта улиц · север сверху';
+        byId('map-credits').hidden = false;
+      });
+    } catch (error) {
+      clearTimeout(timeout);
+      showFallback();
+    }
+  });
+  document.head.append(script);
+}
+function renderMap() {
+  const width = surface.clientWidth;
+  const height = surface.clientHeight;
+  const world = worldSize();
+  const left = state.center[0]*world-width/2;
+  const top = state.center[1]*world-height/2;
+
+  drawGrid(world, left, top);
+  byId('zoom-in').disabled = state.zoom >= 19;
+  byId('zoom-out').disabled = state.zoom <= 12;
+
+  const camera = streetCamera();
+  streetMap?.jumpTo(camera);
+  const [lon, lat] = camera.center;
+  byId('external-map').href = `https://www.openstreetmap.org/#map=${state.zoom}/${lat.toFixed(5)}/${lon.toFixed(5)}`;
+  const groups = groupNearbyPlaces(world, left, top, width, height);
+  renderPins(groups);
+}
+
+function drawGrid(world, left, top) {
+  const metersPerPixel = Math.cos(56.64*Math.PI/180)*40075017/world;
+  const distance = [5,10,20,50,100,200,500,1000,2000,5000].findLast(value => value <= metersPerPixel*110) || 5;
+  const gridSize = Math.round(distance/metersPerPixel);
+  grid.style.backgroundSize = `${gridSize}px ${gridSize}px, ${gridSize}px ${gridSize}px, 100% 100%`;
+  grid.style.backgroundPosition = `${-left%gridSize}px ${-top%gridSize}px`;
+  byId('scale').textContent = distance < 1000 ? distance+' м' : distance/1000+' км';
+  byId('scale').style.width = gridSize + 'px';
+}
+
+// Близкие метки объединяем, чтобы кнопки на карте не перекрывались.
+function groupNearbyPlaces(world, left, top, width, height) {
+  const groups = [];
+  const ordered = state.selected ? [state.selected, ...state.visible.filter(place => place !== state.selected)] : state.visible;
+  for (const place of ordered) {
+    const [lonX,latY] = coordinate(place.lat,place.lon);
+    const x = lonX*world-left;
+    const y = latY*world-top;
+    if (x<18 || y<18 || x>width-18 || y>height-18) continue;
+    const nearby = place === state.selected ? undefined : groups.find(group =>
+      group.places[0] !== state.selected && Math.hypot(group.x-x,group.y-y)<40);
+    if (nearby) nearby.places.push(place);
+    else groups.push({x,y,places:[place]});
+  }
+  return groups;
+}
+
+function renderPins(groups) {
+  const focusedButton = document.activeElement;
+  const oldPins = new Map();
+  for (const button of pins.children) oldPins.set(button.dataset.key, button);
+
+  for (const group of groups) {
+    const key = group.places.map(place => place.id).join('-');
+    let button = oldPins.get(key);
+    if (!button) {
+      button = createPin(group, key);
+      pins.append(button);
+    }
+    oldPins.delete(key);
+    button.style.left = group.x + 'px';
+    button.style.top = group.y + 'px';
+    if (group.places.length === 1) {
+      button.setAttribute('aria-pressed', String(state.selected === group.places[0]));
+    }
+  }
+
+  for (const button of oldPins.values()) {
+    button.remove();
+    if (button === focusedButton) surface.focus({preventScroll:true});
+  }
+}
+
+function createPin(group, key) {
+  const place = group.places[0];
+  const isCluster = group.places.length > 1;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'pin';
+  button.dataset.key = key;
+  button.dataset.kind = isCluster ? 'cluster' : place.kind;
+  button.textContent = isCluster ? group.places.length : place.mark;
+  button.title = isCluster
+    ? 'Приблизить: ' + group.places.map(item => item.name).join(', ')
+    : place.name + ', ' + place.address;
+  button.setAttribute('aria-label', button.title);
+
+  button.addEventListener('click', () => {
+    if (!isCluster) {
+      selectPlace(place, button);
+      return;
+    }
+    closeDetail(false);
+    state.center = coordinate(place.lat, place.lon);
+    state.zoom = Math.min(state.zoom + 2, 19);
+    state.fit = false;
+    renderMap();
+    surface.focus({preventScroll:true});
+  });
+  return button;
+}
+
+function searchChanged() {
+  filterDirectory();
+  if (!state.selected) fitPlaces();
+  renderDetail();
+  renderMap();
+}
+function pan(dx,dy) {
+  state.fit = false;
+  state.center = [Math.max(0,Math.min(1,state.center[0]-dx/worldSize())),
+    Math.max(0,Math.min(1,state.center[1]-dy/worldSize()))];
+  renderMap();
+}
+byId('close-detail').addEventListener('click', () => closeDetail(true));
+byId('show-scheme').addEventListener('click', showScheme);
+for (const button of floorButtons) {
+  button.addEventListener('click', () => selectFloor(Number(button.dataset.floor)));
+}
+query.addEventListener('input', searchChanged);
+byId('clear').addEventListener('click', () => { query.value=''; searchChanged(); query.focus(); });
+for (const button of document.querySelectorAll('.filter')) {
+  button.addEventListener('click', () => {
+    state.filter = button.dataset.filter;
+    for (const filter of document.querySelectorAll('.filter')) filter.setAttribute('aria-pressed',String(filter === button));
+    searchChanged();
+  });
+}
+byId('zoom-in').addEventListener('click', () => zoom(1));
+byId('zoom-out').addEventListener('click', () => zoom(-1));
+byId('fit').addEventListener('click', () => { closeDetail(false); fitPlaces(); renderMap(); });
+surface.addEventListener('wheel', event => {
+  if (!event.ctrlKey && document.activeElement !== surface) return;
+  event.preventDefault();
+  const rect = surface.getBoundingClientRect();
+  zoom(Math.sign(-event.deltaY), event.clientX-rect.left,event.clientY-rect.top);
+}, {passive:false});
+surface.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || !event.isPrimary || event.target.closest('button')) return;
+  drag = {id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+  surface.setPointerCapture(event.pointerId);
+});
+surface.addEventListener('pointermove', event => {
+  if (drag?.id !== event.pointerId) return;
+  const dx = event.clientX-drag.x, dy = event.clientY-drag.y;
+  if (!drag.moved && Math.hypot(dx,dy)<4) return;
+  drag = {id:event.pointerId,x:event.clientX,y:event.clientY,moved:true};
+  surface.classList.add('dragging');
+  pan(dx,dy);
+});
+function endDrag(event) {
+  if (drag?.id !== event.pointerId) return;
+  drag = undefined;
+  surface.classList.remove('dragging');
+}
+surface.addEventListener('pointerup',endDrag);
+surface.addEventListener('pointercancel',endDrag);
+surface.addEventListener('lostpointercapture',endDrag);
+surface.addEventListener('keydown', event => {
+  if (event.target !== surface) return;
+  const moves = {ArrowUp:[0,70],ArrowDown:[0,-70],ArrowLeft:[70,0],ArrowRight:[-70,0]};
+  if (event.key in moves) { event.preventDefault(); pan(...moves[event.key]); }
+  if (event.key==='+' || event.key==='=') { event.preventDefault(); zoom(1); }
+  if (event.key==='-') { event.preventDefault(); zoom(-1); }
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || schemeDialog.open) return;
+  if (routeMenu.open) {
+    routeMenu.open = false;
+    byId('route-button').focus({preventScroll:true});
+    return;
+  }
+  closeDetail(true);
+});
+const brandLogo = byId('brand-logo');
+const hideUnavailableLogo = () => { brandLogo.hidden = true; };
+brandLogo.addEventListener('error', hideUnavailableLogo);
+if (brandLogo.complete && !brandLogo.naturalWidth) hideUnavailableLogo();
+new ResizeObserver(() => { if (state.fit) fitPlaces(); streetMap?.resize(); renderMap(); }).observe(surface);
+createDirectory();
+searchChanged();
+loadStreetMap();
+</script>
+</body>
+</html>
